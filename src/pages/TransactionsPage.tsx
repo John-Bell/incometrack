@@ -5,6 +5,7 @@ import { Icon } from '../components/ui/Icon';
 import { Link } from 'react-router-dom';
 import { useTransactionsPage } from '@/hooks/useTransactionsPage';
 import { formatTransactionAmount } from '@/utils/transactionUtils';
+import { isBudgetEnded } from '@/utils/budgetUtils';
 import { DateInput } from '@/components/ui/DateInput';
 
 export function TransactionsPage() {
@@ -106,7 +107,7 @@ export function TransactionsPage() {
                                 <option value="">All Budgets</option>
                                 {availableBudgets.map((budget) => (
                                     <option key={budget.id} value={budget.id}>
-                                        {budget.name}
+                                        {budget.name}{isBudgetEnded(budget) ? ' (Ended)' : ''}
                                     </option>
                                 ))}
                             </select>

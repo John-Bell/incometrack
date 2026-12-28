@@ -1,4 +1,5 @@
 import type { Budget, PaymentMapping } from '@/lib/db';
+import { isBudgetEnded } from '@/utils/budgetUtils';
 
 export interface GroupedBudgetOption {
     categoryId: string;
@@ -14,13 +15,20 @@ export interface PaymentMappingValidationResult {
 
 /**
  * Groups and sorts budgets for selection dropdowns.
+ * Optionally excludes ended budgets so new/updated mappings target active or upcoming budgets.
  */
-export function getGroupedBudgets(budgets: Budget[]): GroupedBudgetOption[] {
+export function getGroupedBudgets(
+    budgets: Budget[],
+    options?: { excludeEnded?: boolean; referenceDate?: Date }
+): GroupedBudgetOption[] {
+    const filtered = options?.excludeEnded
+        ? budgets.filter((b) => !isBudgetEnded(b, options.referenceDate))
+        : budgets;
     return [
         {
             categoryId: 'all',
             categoryName: 'All Budgets',
-            budgets: [...budgets].sort((a, b) => a.name.localeCompare(b.name)),
+            budgets: [...filtered].sort((a, b) => a.name.localeCompare(b.name)),
         },
     ];
 }

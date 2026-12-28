@@ -3,6 +3,8 @@ import { Header } from '../components/layout/Header';
 import { MainHeaderActions } from '../components/layout/MainHeaderActions';
 import { Icon } from '../components/ui/Icon';
 import { usePaymentMappings } from '../hooks/usePaymentMappings';
+import { getBudgetLifecycleStatus, isBudgetEnded } from '@/utils/budgetUtils';
+import { cn } from '@/lib/utils';
 
 export function PaymentMappingsPage() {
     const {
@@ -58,7 +60,9 @@ export function PaymentMappingsPage() {
                                     {groupedBudgets.map(group => (
                                         <optgroup key={group.categoryId} label={group.categoryName}>
                                             {group.budgets.map(b => (
-                                                <option key={b.id} value={b.id}>{b.name}</option>
+                                                <option key={b.id} value={b.id}>
+                                                    {b.name}{getBudgetLifecycleStatus(b) === 'upcoming' ? ' (Upcoming)' : ''}
+                                                </option>
                                             ))}
                                         </optgroup>
                                     ))}
@@ -128,7 +132,9 @@ export function PaymentMappingsPage() {
                                                         {groupedBudgets.map(group => (
                                                             <optgroup key={group.categoryId} label={group.categoryName}>
                                                                 {group.budgets.map(b => (
-                                                                    <option key={b.id} value={b.id}>{b.name}</option>
+                                                                    <option key={b.id} value={b.id}>
+                                                                        {b.name}{getBudgetLifecycleStatus(b) === 'upcoming' ? ' (Upcoming)' : ''}
+                                                                    </option>
                                                                 ))}
                                                             </optgroup>
                                                         ))}
@@ -159,9 +165,18 @@ export function PaymentMappingsPage() {
                                                     {editBudgetIds.map(bId => {
                                                         const budget = budgets.find(b => b.id === bId);
                                                         if (!budget) return null;
+                                                        const ended = isBudgetEnded(budget);
                                                         return (
-                                                            <div key={bId} className="flex items-center gap-1 bg-primary/10 text-primary text-sm font-semibold px-3 py-1.5 rounded-full">
-                                                                <span>{budget.name}</span>
+                                                            <div
+                                                                key={bId}
+                                                                className={cn(
+                                                                    'flex items-center gap-1 text-sm font-semibold px-3 py-1.5 rounded-full',
+                                                                    ended
+                                                                        ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                                                                        : 'bg-primary/10 text-primary'
+                                                                )}
+                                                            >
+                                                                <span>{budget.name}{ended ? ' · Ended' : ''}</span>
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => toggleEditBudgetId(bId)}
@@ -188,9 +203,18 @@ export function PaymentMappingsPage() {
                                                             {(mapping.budgetIds || []).map(bId => {
                                                                 const b = budgets.find(x => x.id === bId);
                                                                 if (!b) return null;
+                                                                const ended = isBudgetEnded(b);
                                                                 return (
-                                                                    <span key={bId} className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 uppercase whitespace-nowrap">
-                                                                        {b.name}
+                                                                    <span
+                                                                        key={bId}
+                                                                        className={cn(
+                                                                            'text-[10px] font-bold px-2 py-0.5 rounded-full uppercase whitespace-nowrap',
+                                                                            ended
+                                                                                ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                                                                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                                                                        )}
+                                                                    >
+                                                                        {b.name}{ended ? ' · Ended' : ''}
                                                                     </span>
                                                                 );
                                                             })}

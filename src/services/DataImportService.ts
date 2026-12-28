@@ -94,6 +94,11 @@ export class DataImportService {
                     } else if (targetKey === 'date' || targetKey === 'bonusEndDate' || targetKey === 'budgetStartDate') {
                         const parsedDate = new Date(String(row[sourceKey])).getTime();
                         mappedRow[targetKey] = isNaN(parsedDate) ? Date.now() : parsedDate;
+                    } else if (targetKey === 'budgetEndDate') {
+                        const parsedDate = new Date(String(row[sourceKey])).getTime();
+                        if (!isNaN(parsedDate)) {
+                            mappedRow[targetKey] = parsedDate;
+                        }
                     } else if (targetKey === 'bonusRateActive') {
                         mappedRow[targetKey] = String(row[sourceKey]).toLowerCase() === 'true';
                     } else {

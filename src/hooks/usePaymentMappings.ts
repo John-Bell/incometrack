@@ -18,7 +18,7 @@ export function usePaymentMappings() {
     const [newPaymentName, setNewPaymentName] = useState('');
     const [newBudgetIds, setNewBudgetIds] = useState<string[]>([]);
 
-    const groupedBudgets = getGroupedBudgets(budgets);
+    const groupedBudgets = getGroupedBudgets(budgets, { excludeEnded: true });
 
     const toggleNewBudgetId = (id: string) => {
         setNewBudgetIds((prev) => toggleBudgetId(prev, id));

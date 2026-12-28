@@ -13,6 +13,7 @@ export function EditBudgetPage() {
     budgetAccounts,
     formData,
     handleChange,
+    dateRangeError,
     navigate,
     handleSave,
     handleDelete,
@@ -45,7 +46,8 @@ export function EditBudgetPage() {
           <div className="flex w-12 items-center justify-end">
             <button
               onClick={handleSave}
-              className="flex items-center justify-center rounded-lg h-12 bg-transparent text-primary hover:bg-primary/10 transition-colors p-2"
+              disabled={!formData.accountId || Boolean(dateRangeError)}
+              className="flex items-center justify-center rounded-lg h-12 bg-transparent text-primary hover:bg-primary/10 transition-colors p-2 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <Icon name="check" />
             </button>
@@ -165,6 +167,46 @@ export function EditBudgetPage() {
             />
           </div>
 
+          {/* End Date (Optional) */}
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between">
+              <label
+                htmlFor="budgetEndDate"
+                className="text-slate-700 dark:text-slate-300 text-sm font-medium"
+              >
+                Budget End Date <span className="font-normal text-slate-400">(Optional)</span>
+              </label>
+              {formData.budgetEndDate && (
+                <button
+                  type="button"
+                  onClick={() => handleChange('budgetEndDate', '')}
+                  className="text-xs font-semibold text-slate-500 hover:text-rose-500 transition-colors cursor-pointer select-none"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            <DateInput
+              id="budgetEndDate"
+              min={formData.budgetStartDate || undefined}
+              className={cn(
+                'w-full rounded-lg border bg-white dark:bg-slate-900/50 p-3 text-slate-900 dark:text-slate-100 focus:ring-2 focus:border-transparent outline-none',
+                dateRangeError
+                  ? 'border-rose-500 focus:ring-rose-500'
+                  : 'border-slate-300 dark:border-primary/20 focus:ring-primary'
+              )}
+              value={formData.budgetEndDate}
+              onChange={(e) => handleChange('budgetEndDate', e.target.value)}
+            />
+            {dateRangeError ? (
+              <p className="text-xs font-medium text-rose-500">{dateRangeError}</p>
+            ) : (
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Leave blank for an ongoing budget.
+              </p>
+            )}
+          </div>
+
           {/* Account */}
           <div className="grid grid-cols-1 gap-4">
             <div className="flex flex-col gap-2">
@@ -218,7 +260,7 @@ export function EditBudgetPage() {
           <div className="mt-8 flex flex-col gap-3">
             <button
               onClick={handleSave}
-              disabled={!formData.accountId}
+              disabled={!formData.accountId || Boolean(dateRangeError)}
               className="w-full bg-primary text-background-dark font-bold py-4 rounded-xl shadow-[0_4px_14px_0_rgba(19,236,164,0.39)] hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Save Changes

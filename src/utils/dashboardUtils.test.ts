@@ -229,5 +229,44 @@ describe('dashboardUtils', () => {
             expect(acc2Data.totalSpent).toBe(0);
             expect(getBudgetsForAccount(budgets, 'acc-2')).toHaveLength(1);
         });
+
+        it('excludes upcoming and ended budgets from dashboard accounts and monthly allocations', () => {
+            const dec28 = new Date(2026, 11, 28, 12, 0, 0);
+            const jan1 = new Date(2027, 0, 1, 12, 0, 0);
+
+            const datedBudgets: Budget[] = [
+                {
+                    id: 'b-retiring',
+                    accountId: 'acc-1',
+                    name: 'Old 2026 Budget',
+                    amount: 300,
+                    frequency: 'monthly',
+                    budgetStartDate: new Date(2026, 0, 1).getTime(),
+                    budgetEndDate: new Date(2026, 11, 31).getTime(),
+                    updatedAt: 0
+                },
+                {
+                    id: 'b-upcoming',
+                    accountId: 'acc-2',
+                    name: 'New 2027 Budget',
+                    amount: 500,
+                    frequency: 'monthly',
+                    budgetStartDate: new Date(2027, 0, 1).getTime(),
+                    updatedAt: 0
+                }
+            ];
+
+            // On Dec 28, 2026: only acc-1's retiring budget is active; acc-2's 2027 budget is hidden
+            const summaryDec28 = buildDashboardSummary(accounts, datedBudgets, [], dec28);
+            expect(summaryDec28.sortedAccounts.map(a => a.id)).toEqual(['acc-1']);
+            expect(summaryDec28.totalMonthlyAllocated).toBe(300);
+            expect(summaryDec28.accountsData[0].accountBudgets.map(b => b.id)).toEqual(['b-retiring']);
+
+            // On Jan 1, 2027: acc-1's retiring budget has ended; only acc-2's 2027 budget is active
+            const summaryJan1 = buildDashboardSummary(accounts, datedBudgets, [], jan1);
+            expect(summaryJan1.sortedAccounts.map(a => a.id)).toEqual(['acc-2']);
+            expect(summaryJan1.totalMonthlyAllocated).toBe(500);
+            expect(summaryJan1.accountsData[0].accountBudgets.map(b => b.id)).toEqual(['b-upcoming']);
+        });
     });
 });

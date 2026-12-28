@@ -150,6 +150,7 @@ export interface Budget {
     icon?: string;
     updatedAt?: number;
     budgetStartDate?: number; // timestamp (ms)
+    budgetEndDate?: number; // timestamp (ms), optional (undefined = ongoing)
     oneOffBudget?: boolean;
     // --- Import Fields ---
     importId?: string;
@@ -632,6 +633,7 @@ export const getSanitizedDbData = async (): Promise<Record<string, unknown[]>> =
             ...b,
             amount: Number(b.amount) || 0,
             budgetStartDate: b.budgetStartDate !== undefined ? Number(b.budgetStartDate) : new Date(2026, 3, 1).getTime(),
+            budgetEndDate: b.budgetEndDate !== undefined && b.budgetEndDate !== null ? Number(b.budgetEndDate) : undefined,
             oneOffBudget: Boolean(b.oneOffBudget),
         }));
     }

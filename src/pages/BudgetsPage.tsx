@@ -10,11 +10,19 @@ export function BudgetsPage() {
     const {
         selectedAccountId,
         setSelectedAccountId,
+        selectedYear,
+        setSelectedYear,
+        availableYears = [],
+        summaryTotals,
         budgets,
         sortedBudgets,
         budgetAccounts,
         budgetItems,
     } = useBudgetsPage();
+
+    const showSection = budgets.length > 0 || Boolean(selectedAccountId);
+
+    const yearLabel = selectedYear === 'all' ? 'All Years' : String(selectedYear);
 
     return (
         <AppLayout
@@ -35,7 +43,7 @@ export function BudgetsPage() {
                 </div>
             }
         >
-            <div className="flex flex-col gap-8 px-4 py-6 pb-24">
+            <div className="flex flex-col gap-6 px-4 py-6 pb-24">
                 <button
                     onClick={() => navigate('/budgets/add')}
                     className="w-full flex items-center justify-center gap-2 bg-primary text-black font-semibold py-3 rounded-xl shadow-[0_4px_14px_0_rgba(255,184,80,0.39)] hover:brightness-110 active:scale-[0.98] transition-all"
@@ -44,7 +52,7 @@ export function BudgetsPage() {
                     <span>Add Budget</span>
                 </button>
 
-                {(sortedBudgets.length > 0 || selectedAccountId) && (
+                {showSection && (
                     <section className="space-y-4">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                             <div className="flex items-center justify-between w-full sm:w-auto gap-4">
@@ -57,8 +65,27 @@ export function BudgetsPage() {
                                 </span>
                             </div>
 
-                            <div className="flex items-center gap-3 justify-between w-full sm:w-auto">
+                            <div className="flex items-center gap-2 justify-between w-full sm:w-auto">
+                                {setSelectedYear && availableYears.length > 0 && (
+                                    <select
+                                        aria-label="Year"
+                                        value={selectedYear}
+                                        onChange={(e) => {
+                                            const val = e.target.value;
+                                            setSelectedYear(val === 'all' ? 'all' : Number(val));
+                                        }}
+                                        className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-lg px-3 py-1.5 text-sm font-semibold outline-none focus:border-primary/50"
+                                    >
+                                        <option value="all">All Years</option>
+                                        {availableYears.map((year) => (
+                                            <option key={year} value={year}>
+                                                {year}
+                                            </option>
+                                        ))}
+                                    </select>
+                                )}
                                 <select
+                                    aria-label="Account"
                                     value={selectedAccountId}
                                     onChange={(e) => setSelectedAccountId(e.target.value)}
                                     className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-lg px-3 py-1.5 text-sm outline-none focus:border-primary/50 flex-grow sm:flex-grow-0"
@@ -76,13 +103,38 @@ export function BudgetsPage() {
                             </div>
                         </div>
 
-                        {sortedBudgets.length === 0 && selectedAccountId && (
+                        {summaryTotals && sortedBudgets.length > 0 && (
+                            <div className="bg-white dark:bg-surface-dark px-4 py-3 rounded-xl border border-slate-200 dark:border-border-dark flex items-center justify-between gap-4">
+                                <div>
+                                    <p className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">
+                                        {yearLabel} Monthly Total
+                                    </p>
+                                    <p className="text-lg font-extrabold text-slate-900 dark:text-slate-100">
+                                        £{summaryTotals.totalMonthly.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    </p>
+                                </div>
+                                <div className="text-right">
+                                    <p className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">
+                                        Annualised (excl. one-off)
+                                    </p>
+                                    <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">
+                                        £{summaryTotals.totalAnnualised.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    </p>
+                                </div>
+                            </div>
+                        )}
+
+                        {sortedBudgets.length === 0 && (
                             <div className="text-center py-12">
                                 <div className="w-16 h-16 bg-slate-100 dark:bg-surface-dark rounded-full flex items-center justify-center mx-auto mb-4">
                                     <Icon name="filter_list_off" className="text-3xl text-slate-400 dark:text-slate-500" />
                                 </div>
                                 <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100 mb-2">No Budgets Found</h3>
-                                <p className="text-sm text-slate-500 dark:text-slate-400">There are no budgets linked to this account.</p>
+                                <p className="text-sm text-slate-500 dark:text-slate-400">
+                                    {selectedAccountId
+                                        ? 'There are no budgets linked to this account.'
+                                        : `There are no budgets applicable to ${yearLabel}.`}
+                                </p>
                             </div>
                         )}
                         <div className="space-y-3">
@@ -104,7 +156,7 @@ export function BudgetsPage() {
                                                     {details.status}
                                                 </span>
                                             </div>
-                                            <div className="flex gap-4 mt-2">
+                                            <div className="flex flex-wrap gap-4 mt-2">
                                                 <div>
                                                     <p className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">{details.isAnnual ? 'As Monthly' : 'Monthly'}</p>
                                                     <p className="text-sm font-bold text-slate-900 dark:text-slate-100">£{details.monthlyAmount.toFixed(2)}</p>
@@ -117,6 +169,12 @@ export function BudgetsPage() {
                                                     <p className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Starts</p>
                                                     <p className="text-sm font-medium text-slate-600 dark:text-slate-400">{details.formattedStartDate}</p>
                                                 </div>
+                                                {details.formattedEndDate && (
+                                                    <div>
+                                                        <p className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Ends</p>
+                                                        <p className="text-sm font-medium text-slate-600 dark:text-slate-400">{details.formattedEndDate}</p>
+                                                    </div>
+                                                )}
                                             </div>
                                         </div>
                                         <div className="flex items-center justify-center w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 ml-2 cursor-pointer hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors flex-shrink-0" onClick={() => navigate(`/budgets/edit/${budget.id}`)}>

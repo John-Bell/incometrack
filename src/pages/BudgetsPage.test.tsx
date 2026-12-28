@@ -20,6 +20,7 @@ vi.mock('@/hooks/useBudgetsPage', () => ({
 
 describe('BudgetsPage', () => {
   const mockSetSelectedAccountId = vi.fn();
+  const mockSetSelectedYear = vi.fn();
 
   const sampleAccounts = [
     { id: 'acc1', name: 'Barclays Main', category: 'Current Account', budgetOrder: 1 },
@@ -71,6 +72,10 @@ describe('BudgetsPage', () => {
   const defaultHookReturn = {
     selectedAccountId: '',
     setSelectedAccountId: mockSetSelectedAccountId,
+    selectedYear: 2026 as const,
+    setSelectedYear: mockSetSelectedYear,
+    availableYears: [2027, 2026],
+    summaryTotals: { totalMonthly: 400, totalAnnualised: 4800 },
     budgets: sampleBudgets,
     sortedBudgets: sampleBudgets,
     budgetAccounts: sampleAccounts,
@@ -142,7 +147,7 @@ describe('BudgetsPage', () => {
     expect(screen.getByText('Groceries')).toBeInTheDocument();
     expect(screen.queryByText('Car Insurance')).not.toBeInTheDocument();
 
-    const accountSelect = screen.getByRole('combobox');
+    const accountSelect = screen.getByRole('combobox', { name: 'Account' });
     fireEvent.change(accountSelect, { target: { value: 'acc2' } });
 
     expect(mockSetSelectedAccountId).toHaveBeenCalledWith('acc2');
@@ -196,5 +201,39 @@ describe('BudgetsPage', () => {
     fireEvent.click(editIcons[0]);
 
     expect(mockNavigate).toHaveBeenCalledWith('/budgets/edit/b1');
+  });
+
+  it('renders year dropdown, summary totals, and displays end date when set', () => {
+    (useBudgetsPage as any).mockReturnValue({
+      ...defaultHookReturn,
+      budgetItems: [
+        {
+          ...sampleBudgetItems[0],
+          details: {
+            ...sampleBudgetItems[0].details,
+            formattedEndDate: '31 Dec 2026',
+          },
+        },
+      ],
+    });
+
+    render(
+      <BrowserRouter>
+        <BudgetsPage />
+      </BrowserRouter>
+    );
+
+    expect(screen.getByText('2026 Monthly Total')).toBeInTheDocument();
+    expect(screen.getByText('£400.00')).toBeInTheDocument();
+    expect(screen.getByText('£4,800.00')).toBeInTheDocument();
+    expect(screen.getByText('Ends')).toBeInTheDocument();
+    expect(screen.getByText('31 Dec 2026')).toBeInTheDocument();
+
+    const yearSelect = screen.getByRole('combobox', { name: 'Year' });
+    fireEvent.change(yearSelect, { target: { value: '2027' } });
+    expect(mockSetSelectedYear).toHaveBeenCalledWith(2027);
+
+    fireEvent.change(yearSelect, { target: { value: 'all' } });
+    expect(mockSetSelectedYear).toHaveBeenCalledWith('all');
   });
 });

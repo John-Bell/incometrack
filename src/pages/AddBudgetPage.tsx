@@ -11,6 +11,7 @@ export function AddBudgetPage() {
     formData,
     handleChange,
     calculatedAnnual,
+    dateRangeError,
     navigate,
     handleSave,
   } = useBudgetForm();
@@ -31,7 +32,8 @@ export function AddBudgetPage() {
           </h1>
           <button
             onClick={handleSave}
-            className="p-2 text-primary font-bold text-sm uppercase tracking-wider hover:opacity-80 transition-opacity"
+            disabled={!formData.accountId || Boolean(dateRangeError)}
+            className="p-2 text-primary font-bold text-sm uppercase tracking-wider hover:opacity-80 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
           >
             Save
           </button>
@@ -166,6 +168,46 @@ export function AddBudgetPage() {
             />
           </div>
 
+          {/* End Date (Optional) */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label
+                htmlFor="budgetEndDate"
+                className="block text-sm font-semibold text-slate-700 dark:text-slate-300"
+              >
+                Budget End Date <span className="font-normal text-slate-400">(Optional)</span>
+              </label>
+              {formData.budgetEndDate && (
+                <button
+                  type="button"
+                  onClick={() => handleChange('budgetEndDate', '')}
+                  className="text-xs font-semibold text-slate-500 hover:text-rose-500 transition-colors cursor-pointer select-none"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            <DateInput
+              id="budgetEndDate"
+              min={formData.budgetStartDate || undefined}
+              className={cn(
+                'w-full rounded-xl border bg-white dark:bg-slate-900/50 p-4 text-slate-900 dark:text-slate-100 focus:ring-1 outline-none transition-all',
+                dateRangeError
+                  ? 'border-rose-500 focus:border-rose-500 focus:ring-rose-500'
+                  : 'border-slate-200 dark:border-primary/20 focus:border-primary focus:ring-primary'
+              )}
+              value={formData.budgetEndDate}
+              onChange={(e) => handleChange('budgetEndDate', e.target.value)}
+            />
+            {dateRangeError ? (
+              <p className="text-xs font-medium text-rose-500">{dateRangeError}</p>
+            ) : (
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Leave blank for an ongoing budget.
+              </p>
+            )}
+          </div>
+
           {/* Account */}
           <div className="space-y-2">
             <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300">
@@ -206,7 +248,7 @@ export function AddBudgetPage() {
         {/* Sticky Footer */}
         <div className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] bg-white dark:bg-background-dark border-t border-slate-200 dark:border-primary/10 sticky bottom-0">
           <button
-            disabled={!formData.accountId}
+            disabled={!formData.accountId || Boolean(dateRangeError)}
             onClick={handleSave}
             className="w-full py-4 bg-primary text-background-dark font-bold rounded-xl shadow-[0_4px_14px_0_rgba(19,236,164,0.39)] flex items-center justify-center gap-2 hover:brightness-110 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
           >

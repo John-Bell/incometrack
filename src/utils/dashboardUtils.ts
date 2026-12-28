@@ -1,4 +1,5 @@
 import type { Account, Budget, Profile, Transaction } from '@/lib/db';
+import { isBudgetActiveOnDate } from '@/utils/budgetUtils';
 
 export interface DashboardBudgetItem {
     budget: Budget;
@@ -84,8 +85,10 @@ export function buildDashboardSummary(
     transactions: Transaction[],
     referenceDate: Date = new Date()
 ): DashboardSummary {
+    const activeBudgets = budgets.filter(budget => isBudgetActiveOnDate(budget, referenceDate));
+
     const sortedAccounts = [...accounts]
-        .filter(account => budgets.some(b => b.accountId === account.id))
+        .filter(account => activeBudgets.some(b => b.accountId === account.id))
         .sort((a, b) => {
             const orderA = a.budgetOrder ?? 9999;
             const orderB = b.budgetOrder ?? 9999;
@@ -93,7 +96,7 @@ export function buildDashboardSummary(
         });
 
     const accountsData: DashboardAccountData[] = sortedAccounts.map(account => {
-        const accountBudgets = getBudgetsForAccount(budgets, account.id);
+        const accountBudgets = getBudgetsForAccount(activeBudgets, account.id);
         const accountTotalAllocated = accountBudgets
             .filter(budget => !budget.oneOffBudget)
             .reduce((sum, budget) => sum + budget.amount, 0);
@@ -131,7 +134,7 @@ export function buildDashboardSummary(
         };
     });
 
-    const totalMonthlyAllocated = budgets
+    const totalMonthlyAllocated = activeBudgets
         .filter(budget => !budget.oneOffBudget)
         .reduce((sum, budget) => {
             const monthlyValue = budget.frequency === 'annual' ? budget.amount / 12 : budget.amount;

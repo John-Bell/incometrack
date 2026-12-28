@@ -1,4 +1,5 @@
 import type { Account, Budget, PaymentMapping, Transaction } from '@/lib/db';
+import { isBudgetActiveOnDate } from '@/utils/budgetUtils';
 
 /**
  * Filters accounts to Current Accounts and sorts them alphabetically by name.
@@ -10,6 +11,16 @@ export function filterCurrentAccounts(accounts: Account[]): Account[] {
 }
 
 /**
+ * Parses a 'YYYY-MM-DD' payment date string into a local Date.
+ */
+export function parsePaymentDateString(dateStr?: string): Date | undefined {
+  if (!dateStr) return undefined;
+  const [y, m, d] = dateStr.split('-').map(Number);
+  if (isNaN(y) || isNaN(m) || isNaN(d)) return undefined;
+  return new Date(y, m - 1, d);
+}
+
+/**
  * Filters budgets by selected account ID (if specified) and sorts them alphabetically by name.
  */
 export function getAvailableBudgets(budgets: Budget[], selectedAccountId: string): Budget[] {
@@ -17,6 +28,25 @@ export function getAvailableBudgets(budgets: Budget[], selectedAccountId: string
     ? budgets.filter((b) => b.accountId === selectedAccountId)
     : budgets;
   return [...available].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * Filters budgets by account ID and active date range for a given payment date,
+ * always preserving an already-assigned budgetId (e.g. when editing an older payment).
+ */
+export function getAvailableBudgetsForDate(
+  budgets: Budget[],
+  selectedAccountId: string,
+  referenceDate?: Date | number,
+  preserveBudgetId?: string
+): Budget[] {
+  const accountBudgets = getAvailableBudgets(budgets, selectedAccountId);
+  if (referenceDate === undefined) {
+    return accountBudgets;
+  }
+  return accountBudgets.filter(
+    (b) => isBudgetActiveOnDate(b, referenceDate) || (preserveBudgetId !== undefined && b.id === preserveBudgetId)
+  );
 }
 
 /**
@@ -214,17 +244,30 @@ export function getPostSaveTransactionRedirectUrl(from: string, urlAccountId: st
 
 /**
  * Matches a payee string against saved payment mappings and returns suggested budget IDs.
+ * When budgets and referenceDate are provided, filters suggestions to budgets active on that date.
  */
 export function findSuggestedBudgetIdsForPayee(
   payee: string,
-  mappings: PaymentMapping[]
+  mappings: PaymentMapping[],
+  budgets?: Budget[],
+  referenceDate?: Date | number
 ): string[] {
   if (!payee) return [];
   const lowerPayee = payee.toLowerCase();
   const matched = mappings.find((m) =>
     lowerPayee.includes(m.paymentName.toLowerCase())
   );
-  return matched?.budgetIds?.length ? matched.budgetIds : [];
+  if (!matched?.budgetIds?.length) return [];
+
+  if (budgets && referenceDate !== undefined) {
+    const budgetsById = new Map(budgets.map((b) => [b.id, b]));
+    return matched.budgetIds.filter((id) => {
+      const budget = budgetsById.get(id);
+      return budget ? isBudgetActiveOnDate(budget, referenceDate) : false;
+    });
+  }
+
+  return matched.budgetIds;
 }
 
 /**

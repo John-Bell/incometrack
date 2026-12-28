@@ -68,12 +68,18 @@ export interface CategoryTuningItem {
   showProposal: boolean;
 }
 
+export type BudgetLifecycleStatus = 'active' | 'upcoming' | 'ended';
+export type BudgetStatusFilter = BudgetLifecycleStatus | 'all';
+
 export interface BudgetItemDetails {
   isAnnual: boolean;
   monthlyAmount: number;
   annualAmount: number;
   startDateTs: number;
   formattedStartDate: string;
+  endDateTs?: number;
+  formattedEndDate?: string;
+  lifecycleStatus: BudgetLifecycleStatus;
   actualAmount: number;
   targetNum: number;
   ratio: number;
@@ -81,6 +87,132 @@ export interface BudgetItemDetails {
   status: string;
   barColor: string;
   chipClass: string;
+}
+
+export function getStartOfDayTs(dateOrTs: Date | number): number {
+  const d = dateOrTs instanceof Date ? dateOrTs : new Date(dateOrTs);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0).getTime();
+}
+
+export function getEndOfDayTs(dateOrTs: Date | number): number {
+  const d = dateOrTs instanceof Date ? dateOrTs : new Date(dateOrTs);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999).getTime();
+}
+
+export function getBudgetLifecycleStatus(
+  budget: Budget,
+  referenceDate: Date | number = new Date()
+): BudgetLifecycleStatus {
+  const refDayTs = getStartOfDayTs(referenceDate);
+
+  if (budget.budgetStartDate !== undefined && budget.budgetStartDate !== null) {
+    if (refDayTs < getStartOfDayTs(budget.budgetStartDate)) {
+      return 'upcoming';
+    }
+  }
+
+  if (budget.budgetEndDate !== undefined && budget.budgetEndDate !== null) {
+    if (refDayTs > getStartOfDayTs(budget.budgetEndDate)) {
+      return 'ended';
+    }
+  }
+
+  return 'active';
+}
+
+export function isBudgetActiveOnDate(
+  budget: Budget,
+  referenceDate: Date | number = new Date()
+): boolean {
+  return getBudgetLifecycleStatus(budget, referenceDate) === 'active';
+}
+
+export function isBudgetEnded(
+  budget: Budget,
+  referenceDate: Date | number = new Date()
+): boolean {
+  return getBudgetLifecycleStatus(budget, referenceDate) === 'ended';
+}
+
+export function filterBudgetsByStatus(
+  budgets: Budget[],
+  statusFilter: BudgetStatusFilter,
+  referenceDate: Date | number = new Date()
+): Budget[] {
+  if (statusFilter === 'all') {
+    return budgets;
+  }
+  return budgets.filter((b) => getBudgetLifecycleStatus(b, referenceDate) === statusFilter);
+}
+
+export function calculateBudgetForYear(
+  budget: Budget,
+  yearStartTs: number,
+  yearEndTs: number
+): number {
+  if (budget.oneOffBudget) {
+    return 0;
+  }
+
+  const startTs =
+    budget.budgetStartDate !== undefined && budget.budgetStartDate !== null
+      ? getStartOfDayTs(budget.budgetStartDate)
+      : -Infinity;
+  const endTs =
+    budget.budgetEndDate !== undefined && budget.budgetEndDate !== null
+      ? getEndOfDayTs(budget.budgetEndDate)
+      : Infinity;
+
+  if (startTs > yearEndTs || endTs < yearStartTs) {
+    return 0;
+  }
+
+  const baseAnnual = budget.frequency === 'monthly' ? budget.amount * 12 : budget.amount;
+  const yearTotalMs = yearEndTs - yearStartTs;
+  if (yearTotalMs <= 0) {
+    return 0;
+  }
+
+  const effectiveStart = Math.max(yearStartTs, startTs);
+  const effectiveEnd = Math.min(yearEndTs, endTs);
+
+  if (effectiveStart > effectiveEnd) {
+    return 0;
+  }
+
+  const activeMs = effectiveEnd - effectiveStart;
+  const fraction = activeMs / yearTotalMs;
+
+  return baseAnnual * fraction;
+}
+
+export interface BudgetSummaryTotals {
+  totalMonthly: number;
+  totalAnnualised: number;
+}
+
+export function getSelectableBudgetYears(
+  budgets: Budget[],
+  transactions: Transaction[],
+  currentYear: number = new Date().getFullYear()
+): number[] {
+  const years = new Set(getAvailableBudgetYears(budgets, transactions, currentYear));
+  years.add(currentYear + 1);
+  return Array.from(years).sort((a, b) => b - a);
+}
+
+export function calculateBudgetsSummaryTotals(budgets: Budget[]): BudgetSummaryTotals {
+  let totalMonthly = 0;
+  let totalAnnualised = 0;
+
+  for (const budget of budgets) {
+    if (budget.oneOffBudget) continue;
+    const isAnnual = budget.frequency === 'annual';
+    totalMonthly += isAnnual ? budget.amount / 12 : budget.amount;
+    totalAnnualised += isAnnual ? budget.amount : budget.amount * 12;
+  }
+
+  return { totalMonthly, totalAnnualised };
 }
 
 export function getAvailableBudgetYears(
@@ -95,6 +227,9 @@ export function getAvailableBudgetYears(
     if (b.budgetStartDate) {
       yearsSet.add(new Date(b.budgetStartDate).getFullYear());
     }
+    if (b.budgetEndDate) {
+      yearsSet.add(new Date(b.budgetEndDate).getFullYear());
+    }
   }
 
   for (const t of transactions) {
@@ -107,10 +242,15 @@ export function getAvailableBudgetYears(
 }
 
 export function filterBudgetsByYear(budgets: Budget[], year: number): Budget[] {
+  const yearStartTs = new Date(year, 0, 1, 0, 0, 0, 0).getTime();
   const yearEndTs = new Date(year, 11, 31, 23, 59, 59, 999).getTime();
   return budgets.filter((b) => {
     const budgetStart = b.budgetStartDate ?? new Date(2026, 3, 1).getTime();
-    return budgetStart <= yearEndTs;
+    const budgetEnd =
+      b.budgetEndDate !== undefined && b.budgetEndDate !== null
+        ? getEndOfDayTs(b.budgetEndDate)
+        : Infinity;
+    return budgetStart <= yearEndTs && budgetEnd >= yearStartTs;
   });
 }
 
@@ -141,6 +281,22 @@ export function formatBudgetStartDateInput(timestamp?: number): string {
   return `${y}-${m}-${d}`;
 }
 
+export function parseBudgetEndDate(budgetEndDate?: string): number | undefined {
+  if (!budgetEndDate || !budgetEndDate.trim()) return undefined;
+  const [y, m, d] = budgetEndDate.split('-').map(Number);
+  if (isNaN(y) || isNaN(m) || isNaN(d)) return undefined;
+  return new Date(y, m - 1, d).getTime();
+}
+
+export function formatBudgetEndDateInput(timestamp?: number): string {
+  if (timestamp === undefined || timestamp === null) return '';
+  const dateObj = new Date(timestamp);
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const d = String(dateObj.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 export function calculateAnnualisedBudgetAmount(amount: string | number, frequency: string): number {
   const numericAmount = typeof amount === 'number' ? amount : parseFloat(amount) || 0;
   return frequency === 'monthly' ? numericAmount * 12 : numericAmount;
@@ -149,7 +305,8 @@ export function calculateAnnualisedBudgetAmount(amount: string | number, frequen
 export function calculateBudgetItemDetails(
   budget: Budget,
   transactions: Transaction[],
-  currentDate: Date = new Date()
+  currentDate: Date = new Date(),
+  selectedYear?: number
 ): BudgetItemDetails {
   const isAnnual = budget.frequency === 'annual';
   const monthlyAmount = isAnnual ? budget.amount / 12 : budget.amount;
@@ -162,24 +319,39 @@ export function calculateBudgetItemDetails(
     year: 'numeric',
   });
 
+  const endDateTs =
+    budget.budgetEndDate !== undefined && budget.budgetEndDate !== null
+      ? budget.budgetEndDate
+      : undefined;
+  const formattedEndDate =
+    endDateTs !== undefined
+      ? new Date(endDateTs).toLocaleDateString('en-GB', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+        })
+      : undefined;
+
+  const lifecycleStatus = getBudgetLifecycleStatus(budget, currentDate);
+
   const budgetTransactions = transactions.filter(
     (t) => t.budgetId === budget.id && t.type === 'expense'
   );
 
+  const effectiveYear = selectedYear ?? currentDate.getFullYear();
+
   let actualAmount = 0;
   if (!isAnnual) {
     const currentMonth = currentDate.getMonth();
-    const currentYear = currentDate.getFullYear();
     actualAmount = budgetTransactions
       .filter((t) => {
         const d = new Date(t.date);
-        return d.getMonth() === currentMonth && d.getFullYear() === currentYear;
+        return d.getMonth() === currentMonth && d.getFullYear() === effectiveYear;
       })
       .reduce((sum, t) => sum + t.amount, 0);
   } else {
-    const currentYear = currentDate.getFullYear();
     actualAmount = budgetTransactions
-      .filter((t) => new Date(t.date).getFullYear() === currentYear)
+      .filter((t) => new Date(t.date).getFullYear() === effectiveYear)
       .reduce((sum, t) => sum + t.amount, 0);
   }
 
@@ -194,7 +366,15 @@ export function calculateBudgetItemDetails(
   let barColor = 'bg-blue-500';
   let chipClass = 'bg-blue-500/10 text-blue-500';
 
-  if (actualRound > targetRound) {
+  if (lifecycleStatus === 'upcoming') {
+    status = 'UPCOMING';
+    barColor = 'bg-indigo-400';
+    chipClass = 'bg-indigo-500/10 text-indigo-500';
+  } else if (lifecycleStatus === 'ended') {
+    status = 'ENDED';
+    barColor = 'bg-slate-400';
+    chipClass = 'bg-slate-500/10 text-slate-500';
+  } else if (actualRound > targetRound) {
     status = 'OVERSPENT';
     barColor = 'bg-red-500';
     chipClass = 'bg-red-500/10 text-red-500';
@@ -218,6 +398,9 @@ export function calculateBudgetItemDetails(
     annualAmount,
     startDateTs,
     formattedStartDate,
+    endDateTs,
+    formattedEndDate,
+    lifecycleStatus,
     actualAmount,
     targetNum,
     ratio,
@@ -357,10 +540,15 @@ export function calculateBudgetAlerts(
     if (cap <= 0) continue;
 
     const budgetStart = budget.budgetStartDate ?? new Date(2026, 3, 1).getTime();
+    const budgetEnd =
+      budget.budgetEndDate !== undefined && budget.budgetEndDate !== null
+        ? getEndOfDayTs(budget.budgetEndDate)
+        : Infinity;
 
     const activeTargetMonths = targetMonths.filter(({ year, monthIndex }) => {
+      const monthStartTs = new Date(year, monthIndex, 1, 0, 0, 0, 0).getTime();
       const monthEndTs = new Date(year, monthIndex + 1, 0, 23, 59, 59, 999).getTime();
-      return monthEndTs >= budgetStart;
+      return monthEndTs >= budgetStart && monthStartTs <= budgetEnd;
     });
 
     const activePeriods = activeTargetMonths.length;
@@ -460,9 +648,14 @@ export function calculateCategoryTuningItems(
     const monthlyCap = isAnnual ? cap / 12 : cap;
 
     const budgetStart = budget.budgetStartDate ?? new Date(2026, 3, 1).getTime();
+    const budgetEnd =
+      budget.budgetEndDate !== undefined && budget.budgetEndDate !== null
+        ? getEndOfDayTs(budget.budgetEndDate)
+        : Infinity;
     const activeTargetMonths = targetMonths.filter(({ year, monthIndex }) => {
+      const monthStartTs = new Date(year, monthIndex, 1, 0, 0, 0, 0).getTime();
       const monthEndTs = new Date(year, monthIndex + 1, 0, 23, 59, 59, 999).getTime();
-      return monthEndTs >= budgetStart;
+      return monthEndTs >= budgetStart && monthStartTs <= budgetEnd;
     });
     const activeMonthCount = activeTargetMonths.length;
 
@@ -496,8 +689,9 @@ export function calculateCategoryTuningItems(
         ? monthSpent > monthlyCap
         : monthSpent > 0;
 
+      const monthStartTs = new Date(year, monthIndex, 1, 0, 0, 0, 0).getTime();
       const monthEndTs = new Date(year, monthIndex + 1, 0, 23, 59, 59, 999).getTime();
-      const isActiveMonth = monthEndTs >= budgetStart;
+      const isActiveMonth = monthEndTs >= budgetStart && monthStartTs <= budgetEnd;
 
       if (isError && isActiveMonth) {
         breachedCount++;

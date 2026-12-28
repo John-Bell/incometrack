@@ -26,6 +26,43 @@ describe('paymentMappingUtils', () => {
                 'Utilities',
             ]);
         });
+
+        it('excludes ended budgets when excludeEnded is true while keeping active and upcoming budgets', () => {
+            const budgets: Budget[] = [
+                {
+                    id: 'b_ended',
+                    accountId: 'acc1',
+                    name: 'Old Budget',
+                    amount: 100,
+                    frequency: 'monthly',
+                    budgetStartDate: new Date(2026, 0, 1).getTime(),
+                    budgetEndDate: new Date(2026, 11, 31).getTime(),
+                },
+                {
+                    id: 'b_active',
+                    accountId: 'acc1',
+                    name: 'Current Budget',
+                    amount: 200,
+                    frequency: 'monthly',
+                    budgetStartDate: new Date(2026, 0, 1).getTime(),
+                },
+                {
+                    id: 'b_upcoming',
+                    accountId: 'acc1',
+                    name: 'Future 2028 Budget',
+                    amount: 250,
+                    frequency: 'monthly',
+                    budgetStartDate: new Date(2028, 0, 1).getTime(),
+                },
+            ];
+
+            const grouped = getGroupedBudgets(budgets, {
+                excludeEnded: true,
+                referenceDate: new Date(2027, 0, 2),
+            });
+
+            expect(grouped[0].budgets.map((b) => b.id)).toEqual(['b_active', 'b_upcoming']);
+        });
     });
 
     describe('toggleBudgetId', () => {

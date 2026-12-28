@@ -4,7 +4,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Transaction } from '@/lib/db';
 import {
   filterCurrentAccounts,
-  getAvailableBudgets,
+  getAvailableBudgetsForDate,
+  parsePaymentDateString,
   getPostSaveTransactionRedirectUrl,
   findSuggestedBudgetIdsForPayee,
   resolveBudgetIdForAccount,
@@ -73,14 +74,22 @@ export function usePaymentForm(transactionId?: string) {
   }
 
   const currentAccounts = filterCurrentAccounts(accounts);
+  const paymentDate = parsePaymentDateString(formData.date) ?? new Date();
   const availableBudgets = formData.accountId
-    ? getAvailableBudgets(budgets, formData.accountId)
+    ? getAvailableBudgetsForDate(budgets, formData.accountId, paymentDate, formData.budgetId || undefined)
     : [];
 
   const handleChange = <K extends keyof PaymentFormData>(
     field: K,
     value: PaymentFormData[K]
   ) => {
+    if (field === 'date' && formData.payee) {
+      const nextDate = parsePaymentDateString(value as string) ?? new Date();
+      setSuggestedBudgetIds(
+        findSuggestedBudgetIdsForPayee(formData.payee, paymentMappings, budgets, nextDate)
+      );
+    }
+
     setFormData((prev) => {
       if (field === 'accountId') {
         const nextAccountId = value as string;
@@ -99,7 +108,7 @@ export function usePaymentForm(transactionId?: string) {
   };
 
   const handlePayeeChange = (val: string) => {
-    const matchedIds = findSuggestedBudgetIdsForPayee(val, paymentMappings);
+    const matchedIds = findSuggestedBudgetIdsForPayee(val, paymentMappings, budgets, paymentDate);
     setSuggestedBudgetIds(matchedIds);
 
     setFormData((prev) => {

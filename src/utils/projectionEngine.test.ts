@@ -638,4 +638,43 @@ describe('calculateLifetimeProjection', () => {
     expect(results[0].liquidAssets).toBe(70000);
     expect(results[0].isRunwayBroken).toBe(false);
   });
+
+  it('TEST CASE 15: Enforces budgetStartDate and budgetEndDate in lifetime projections', () => {
+    const input: ProjectionEngineInput = {
+      ...baseInput,
+      currentBalances: 100000,
+      realGrowthRate: 0,
+      budgets: [
+        {
+          id: 'budg-2025-only',
+          accountId: 'acc-1',
+          name: 'Retiring 2025 Budget',
+          amount: 1000, // £12,000 / yr
+          frequency: 'monthly',
+          budgetStartDate: new Date(2025, 0, 1).getTime(),
+          budgetEndDate: new Date(2025, 11, 31).getTime(),
+          updatedAt: Date.now(),
+        },
+        {
+          id: 'budg-2026-onwards',
+          accountId: 'acc-1',
+          name: 'New 2026 Budget',
+          amount: 2000, // £24,000 / yr
+          frequency: 'monthly',
+          budgetStartDate: new Date(2026, 0, 1).getTime(),
+          updatedAt: Date.now(),
+        },
+      ],
+    };
+
+    const results = calculateLifetimeProjection(input);
+
+    // Year 0 (2025): Only £12,000 retiring budget applies
+    expect(results[0].annualBudget).toBeCloseTo(12000, 2);
+    expect(results[0].liquidAssets).toBeCloseTo(88000, 2);
+
+    // Year 1 (2026): Retiring budget ended, £24,000 new budget applies
+    expect(results[1].annualBudget).toBeCloseTo(24000, 2);
+    expect(results[1].liquidAssets).toBeCloseTo(64000, 2);
+  });
 });

@@ -2,6 +2,7 @@ import type { Income, Budget, Property, PropertyOwnership, Milestone } from '../
 import { TaxCalculationService } from '../services/TaxCalculationService';
 import type { TaxRulesByYear } from '../constants/taxConstants';
 import { calculateIncomeForTaxYear } from './incomeCalculations';
+import { calculateBudgetForYear } from './budgetUtils';
 
 export type DrawdownStrategy = 'taxable_first' | 'tax_free_first' | 'pensions_first' | 'proportional';
 
@@ -210,11 +211,7 @@ export function calculateLifetimeProjection(input: ProjectionEngineInput): Proje
 
     let totalBudgetsForYear = 0;
     for (const budget of input.budgets) {
-      if (budget.oneOffBudget) {
-        continue;
-      }
-      const baseBudgetAnnual = budget.frequency === 'monthly' ? budget.amount * 12 : budget.amount;
-      totalBudgetsForYear += baseBudgetAnnual;
+      totalBudgetsForYear += calculateBudgetForYear(budget, yearStartTs, yearEndTs);
     }
 
     const taxYearString = `${runningCalendarYear}-${runningCalendarYear + 1}`;

@@ -8,9 +8,18 @@ import {
   getBudgetAccounts,
   parseBudgetStartDate,
   formatBudgetStartDateInput,
+  parseBudgetEndDate,
+  formatBudgetEndDateInput,
+  getBudgetLifecycleStatus,
+  isBudgetActiveOnDate,
+  isBudgetEnded,
+  filterBudgetsByStatus,
+  calculateBudgetForYear,
   calculateAnnualisedBudgetAmount,
   calculateBudgetItemDetails,
   getAvailableBudgetYears,
+  getSelectableBudgetYears,
+  calculateBudgetsSummaryTotals,
   filterBudgetsByYear,
 } from './budgetUtils';
 import type { Account, Budget, Transaction } from '@/lib/db';
@@ -80,6 +89,24 @@ describe('budgetUtils', () => {
       const years = getAvailableBudgetYears(budgets, transactions, 2026);
       expect(years).toEqual([2027, 2026, 2025, 2024]);
     });
+
+    it('always includes next year in selectable budget years for upcoming planning', () => {
+      const budgets: Budget[] = [
+        { id: 'b1', name: 'B1', amount: 100, frequency: 'monthly', accountId: 'acc1', budgetStartDate: new Date(2026, 3, 1).getTime() },
+      ];
+      expect(getSelectableBudgetYears(budgets, [], 2026)).toEqual([2027, 2026]);
+    });
+
+    it('calculates monthly and annualised summary totals excluding one-off budgets', () => {
+      const budgets: Budget[] = [
+        { id: 'b1', name: 'Groceries', amount: 300, frequency: 'monthly', accountId: 'acc1' },
+        { id: 'b2', name: 'Insurance', amount: 1200, frequency: 'annual', accountId: 'acc1' },
+        { id: 'b3', name: 'One-off', amount: 5000, frequency: 'annual', accountId: 'acc1', oneOffBudget: true },
+      ];
+      const totals = calculateBudgetsSummaryTotals(budgets);
+      expect(totals.totalMonthly).toBe(400);
+      expect(totals.totalAnnualised).toBe(4800);
+    });
   });
 
   describe('filterBudgetsByYear', () => {
@@ -94,6 +121,166 @@ describe('budgetUtils', () => {
 
       const result2027 = filterBudgetsByYear(budgets, 2027);
       expect(result2027.map((b) => b.id)).toEqual(['b1', 'b2']);
+    });
+
+    it('filters out budgets whose budgetEndDate is strictly before the given calendar year', () => {
+      const budgets: Budget[] = [
+        {
+          id: 'b_2026_only',
+          name: 'Old 2026 Budget',
+          amount: 100,
+          frequency: 'monthly',
+          accountId: 'acc1',
+          budgetStartDate: new Date(2026, 0, 1).getTime(),
+          budgetEndDate: new Date(2026, 11, 31).getTime(),
+        },
+        {
+          id: 'b_2027_new',
+          name: 'New 2027 Budget',
+          amount: 150,
+          frequency: 'monthly',
+          accountId: 'acc1',
+          budgetStartDate: new Date(2027, 0, 1).getTime(),
+        },
+        {
+          id: 'b_ongoing',
+          name: 'Ongoing Budget',
+          amount: 200,
+          frequency: 'monthly',
+          accountId: 'acc1',
+          budgetStartDate: new Date(2026, 0, 1).getTime(),
+        },
+      ];
+
+      expect(filterBudgetsByYear(budgets, 2026).map((b) => b.id)).toEqual(['b_2026_only', 'b_ongoing']);
+      expect(filterBudgetsByYear(budgets, 2027).map((b) => b.id)).toEqual(['b_2027_new', 'b_ongoing']);
+    });
+  });
+
+  describe('Budget Lifecycle & Date Range Helpers', () => {
+    const dec28 = new Date(2026, 11, 28, 15, 0, 0);
+    const dec31 = new Date(2026, 11, 31, 22, 30, 0);
+    const jan1 = new Date(2027, 0, 1, 0, 5, 0);
+
+    const retiring2026: Budget = {
+      id: 'b_old',
+      name: 'Old Budget',
+      amount: 100,
+      frequency: 'monthly',
+      accountId: 'acc1',
+      budgetStartDate: new Date(2026, 0, 1).getTime(),
+      budgetEndDate: new Date(2026, 11, 31).getTime(),
+    };
+
+    const upcoming2027: Budget = {
+      id: 'b_new',
+      name: 'New 2027 Budget',
+      amount: 120,
+      frequency: 'monthly',
+      accountId: 'acc1',
+      budgetStartDate: new Date(2027, 0, 1).getTime(),
+    };
+
+    const ongoing: Budget = {
+      id: 'b_ongoing',
+      name: 'Ongoing',
+      amount: 200,
+      frequency: 'monthly',
+      accountId: 'acc1',
+      budgetStartDate: new Date(2026, 0, 1).getTime(),
+    };
+
+    it('classifies active, upcoming, and ended budgets inclusively on start/end boundary days', () => {
+      expect(getBudgetLifecycleStatus(retiring2026, dec28)).toBe('active');
+      expect(getBudgetLifecycleStatus(retiring2026, dec31)).toBe('active');
+      expect(getBudgetLifecycleStatus(retiring2026, jan1)).toBe('ended');
+      expect(isBudgetEnded(retiring2026, jan1)).toBe(true);
+
+      expect(getBudgetLifecycleStatus(upcoming2027, dec28)).toBe('upcoming');
+      expect(getBudgetLifecycleStatus(upcoming2027, dec31)).toBe('upcoming');
+      expect(getBudgetLifecycleStatus(upcoming2027, jan1)).toBe('active');
+      expect(isBudgetActiveOnDate(upcoming2027, dec28)).toBe(false);
+      expect(isBudgetActiveOnDate(upcoming2027, jan1)).toBe(true);
+
+      expect(getBudgetLifecycleStatus(ongoing, dec28)).toBe('active');
+      expect(getBudgetLifecycleStatus(ongoing, jan1)).toBe('active');
+    });
+
+    it('filters budgets by status tab', () => {
+      const all = [retiring2026, upcoming2027, ongoing];
+      expect(filterBudgetsByStatus(all, 'active', dec28).map((b) => b.id)).toEqual(['b_old', 'b_ongoing']);
+      expect(filterBudgetsByStatus(all, 'upcoming', dec28).map((b) => b.id)).toEqual(['b_new']);
+      expect(filterBudgetsByStatus(all, 'ended', dec28).map((b) => b.id)).toEqual([]);
+      expect(filterBudgetsByStatus(all, 'ended', jan1).map((b) => b.id)).toEqual(['b_old']);
+      expect(filterBudgetsByStatus(all, 'all', dec28).map((b) => b.id)).toEqual(['b_old', 'b_new', 'b_ongoing']);
+    });
+
+    it('calculates pro-rated annual budget amount for projection years', () => {
+      const y2026Start = new Date(2026, 0, 1, 0, 0, 0, 0).getTime();
+      const y2026End = new Date(2026, 11, 31, 23, 59, 59, 999).getTime();
+      const y2027Start = new Date(2027, 0, 1, 0, 0, 0, 0).getTime();
+      const y2027End = new Date(2027, 11, 31, 23, 59, 59, 999).getTime();
+
+      expect(calculateBudgetForYear(retiring2026, y2026Start, y2026End)).toBeCloseTo(1200, 2);
+      expect(calculateBudgetForYear(retiring2026, y2027Start, y2027End)).toBe(0);
+
+      expect(calculateBudgetForYear(upcoming2027, y2026Start, y2026End)).toBe(0);
+      expect(calculateBudgetForYear(upcoming2027, y2027Start, y2027End)).toBeCloseTo(1440, 2);
+
+      // Mid-year end (Jan 1 - Jun 30, 2026 ~ 181/365 of £1200)
+      const halfYearBudget: Budget = {
+        ...retiring2026,
+        budgetEndDate: new Date(2026, 5, 30).getTime(),
+      };
+      const halfYearAmt = calculateBudgetForYear(halfYearBudget, y2026Start, y2026End);
+      expect(halfYearAmt).toBeGreaterThan(580);
+      expect(halfYearAmt).toBeLessThan(610);
+    });
+
+    it('excludes months after budgetEndDate in alerts and category tuning', () => {
+      const sixMonths = [
+        { year: 2026, monthIndex: 0, label: 'Jan' },
+        { year: 2026, monthIndex: 1, label: 'Feb' },
+        { year: 2026, monthIndex: 2, label: 'Mar' },
+        { year: 2026, monthIndex: 3, label: 'Apr' },
+        { year: 2026, monthIndex: 4, label: 'May' },
+        { year: 2026, monthIndex: 5, label: 'Jun' },
+      ];
+
+      // Ended Feb 28, 2026; spent £100/mo during Jan and Feb (on target), £0 Mar-Jun
+      const endedEarly: Budget = {
+        id: 'b_ended_early',
+        accountId: 'acc1',
+        name: 'Early Ended',
+        amount: 100,
+        frequency: 'monthly',
+        budgetStartDate: new Date(2026, 0, 1).getTime(),
+        budgetEndDate: new Date(2026, 1, 28).getTime(),
+      };
+
+      const txs: Transaction[] = [
+        { id: 't1', date: new Date(2026, 0, 10).getTime(), payee: 'P', amount: 100, type: 'expense', budgetId: 'b_ended_early', accountId: 'acc1' },
+        { id: 't2', date: new Date(2026, 1, 10).getTime(), payee: 'P', amount: 100, type: 'expense', budgetId: 'b_ended_early', accountId: 'acc1' },
+      ];
+
+      const alerts = calculateBudgetAlerts(sixMonths, [endedEarly], txs, '');
+      expect(alerts.slackAlerts).toHaveLength(0);
+
+      const tuning = calculateCategoryTuningItems([endedEarly], sixMonths, txs);
+      expect(tuning[0].avgSpend).toBe('£100/mo');
+      expect(tuning[0].proposalText).toContain('On target');
+    });
+
+    it('marks upcoming and ended budgets with lifecycle status and formattedEndDate in item details', () => {
+      const upcomingDetails = calculateBudgetItemDetails(upcoming2027, [], dec28);
+      expect(upcomingDetails.lifecycleStatus).toBe('upcoming');
+      expect(upcomingDetails.status).toBe('UPCOMING');
+      expect(upcomingDetails.formattedEndDate).toBeUndefined();
+
+      const endedDetails = calculateBudgetItemDetails(retiring2026, [], jan1);
+      expect(endedDetails.lifecycleStatus).toBe('ended');
+      expect(endedDetails.status).toBe('ENDED');
+      expect(endedDetails.formattedEndDate).toBe('31 Dec 2026');
     });
   });
 
@@ -545,11 +732,17 @@ describe('budgetUtils', () => {
   });
 
   describe('Budget Form Pure Utilities', () => {
-    it('parses and formats budget start dates consistently', () => {
+    it('parses and formats budget start and end dates consistently', () => {
       const ts = parseBudgetStartDate('2026-04-01');
       expect(ts).toBe(new Date(2026, 3, 1).getTime());
       expect(formatBudgetStartDateInput(ts)).toBe('2026-04-01');
       expect(formatBudgetStartDateInput(undefined)).toBe('2026-04-01');
+
+      const endTs = parseBudgetEndDate('2026-12-31');
+      expect(endTs).toBe(new Date(2026, 11, 31).getTime());
+      expect(formatBudgetEndDateInput(endTs)).toBe('2026-12-31');
+      expect(parseBudgetEndDate('')).toBeUndefined();
+      expect(formatBudgetEndDateInput(undefined)).toBe('');
     });
 
     it('calculates annualised budget amounts for monthly and annual frequencies', () => {

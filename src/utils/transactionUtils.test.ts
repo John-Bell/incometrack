@@ -3,6 +3,8 @@ import type { Account, Budget, Transaction } from '@/lib/db';
 import {
   filterCurrentAccounts,
   getAvailableBudgets,
+  getAvailableBudgetsForDate,
+  parsePaymentDateString,
   filterTransactions,
   createBudgetsMap,
   groupTransactionsByDate,
@@ -250,6 +252,61 @@ describe('transactionUtils', () => {
       expect(resolveBudgetIdForAccount('b1', 'acc1', sampleBudgets)).toBe('b1');
       expect(resolveBudgetIdForAccount('b1', 'acc2', sampleBudgets)).toBe('');
       expect(resolveBudgetIdForAccount('', 'acc1', sampleBudgets)).toBe('');
+    });
+
+    it('filters available budgets by payment date while preserving an already-selected budget', () => {
+      const datedBudgets: Budget[] = [
+        {
+          id: 'b_old',
+          name: 'Old 2026',
+          accountId: 'acc1',
+          amount: 100,
+          frequency: 'monthly',
+          budgetStartDate: new Date(2026, 0, 1).getTime(),
+          budgetEndDate: new Date(2026, 11, 31).getTime(),
+        },
+        {
+          id: 'b_new',
+          name: 'New 2027',
+          accountId: 'acc1',
+          amount: 120,
+          frequency: 'monthly',
+          budgetStartDate: new Date(2027, 0, 1).getTime(),
+        },
+      ];
+
+      const dec28 = parsePaymentDateString('2026-12-28');
+      const jan2 = parsePaymentDateString('2027-01-02');
+
+      expect(getAvailableBudgetsForDate(datedBudgets, 'acc1', dec28).map((b) => b.id)).toEqual(['b_old']);
+      expect(getAvailableBudgetsForDate(datedBudgets, 'acc1', jan2).map((b) => b.id)).toEqual(['b_new']);
+      expect(getAvailableBudgetsForDate(datedBudgets, 'acc1', jan2, 'b_old').map((b) => b.id)).toEqual(['b_new', 'b_old']);
+    });
+
+    it('filters suggested payee budgets to only those active on the payment date', () => {
+      const datedBudgets: Budget[] = [
+        {
+          id: 'b_old',
+          name: 'Old Groceries',
+          accountId: 'acc1',
+          amount: 300,
+          frequency: 'monthly',
+          budgetStartDate: new Date(2026, 0, 1).getTime(),
+          budgetEndDate: new Date(2026, 11, 31).getTime(),
+        },
+        {
+          id: 'b_new',
+          name: 'New Groceries',
+          accountId: 'acc1',
+          amount: 350,
+          frequency: 'monthly',
+          budgetStartDate: new Date(2027, 0, 1).getTime(),
+        },
+      ];
+      const mappings = [{ id: 'm1', paymentName: 'Tesco', budgetIds: ['b_old', 'b_new'] }];
+
+      expect(findSuggestedBudgetIdsForPayee('Tesco', mappings, datedBudgets, new Date(2026, 11, 28))).toEqual(['b_old']);
+      expect(findSuggestedBudgetIdsForPayee('Tesco', mappings, datedBudgets, new Date(2027, 0, 2))).toEqual(['b_new']);
     });
   });
 });

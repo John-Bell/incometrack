@@ -135,4 +135,50 @@ describe('useBudgetForm', () => {
     expect(db.budgets.delete).not.toHaveBeenCalled();
     expect(mockNavigate).not.toHaveBeenCalled();
   });
+
+  it('saves optional budgetEndDate and validates that end date is not before start date', async () => {
+    const sampleAccounts = [
+      { id: 'acc1', name: 'Main Account', budgetOrder: 1, balance: 0, interestRate: 0, ownerId: 'joint', category: 'Current Account', updatedAt: 0 },
+    ];
+
+    mockedUseLiveQuery.mockImplementation((_cb: () => unknown, deps?: unknown[]) => {
+      if (deps && deps.length > 0) return undefined;
+      return sampleAccounts;
+    });
+
+    const { result } = renderHook(() => useBudgetForm());
+
+    act(() => {
+      result.current.handleChange('name', '2026 Only Budget');
+      result.current.handleChange('amount', '100');
+      result.current.handleChange('accountId', 'acc1');
+      result.current.handleChange('budgetStartDate', '2026-04-01');
+      result.current.handleChange('budgetEndDate', '2026-03-01');
+    });
+
+    expect(result.current.dateRangeError).toBe('End date must be on or after the start date.');
+
+    await act(async () => {
+      await result.current.handleSave();
+    });
+    expect(db.budgets.add).not.toHaveBeenCalled();
+
+    act(() => {
+      result.current.handleChange('budgetEndDate', '2026-12-31');
+    });
+
+    expect(result.current.dateRangeError).toBeNull();
+
+    await act(async () => {
+      await result.current.handleSave();
+    });
+
+    expect(db.budgets.add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: '2026 Only Budget',
+        budgetStartDate: new Date(2026, 3, 1).getTime(),
+        budgetEndDate: new Date(2026, 11, 31).getTime(),
+      })
+    );
+  });
 });
